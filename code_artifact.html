@@ -1,0 +1,1380 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>大老二計分與結算系統</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans TC & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', '"Inter"', 'sans-serif'],
+            mono: ['"Inter"', 'monospace'],
+          },
+          colors: {
+            felt: {
+              950: '#071913',
+              900: '#0b261d',
+              800: '#11382b',
+              700: '#184d3b',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* 移除數字輸入框預設上下箭頭，讓手機與桌面輸入更清爽 */
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type=number] {
+      -moz-appearance: textfield;
+    }
+    /* 自訂捲軸 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    .card-suit-bg {
+      background-image: radial-gradient(circle at 20% 20%, rgba(16, 185, 129, 0.08) 0%, transparent 45%),
+                        radial-gradient(circle at 80% 80%, rgba(245, 158, 11, 0.06) 0%, transparent 45%);
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen card-suit-bg selection:bg-emerald-500 selection:text-white pb-16">
+
+  <!-- 頂部導覽列 -->
+  <header class="sticky top-0 z-30 bg-slate-900/90 backdrop-blur-md border-b border-slate-800 shadow-lg">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center shadow-md shadow-emerald-950/50 text-white font-black text-xl">
+          ♠2
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-black tracking-tight text-white flex items-center gap-2">
+            大老二計分板
+            <span id="sessionBadge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+              第 1 局
+            </span>
+            <span id="autoSaveBadge" title="所有紀錄皆自動儲存於此瀏覽器，重新整理不會遺失" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-800/90 text-emerald-400 border border-slate-700 flex items-center gap-1 transition-all duration-300">
+              <i id="autoSaveIcon" class="fa-solid fa-cloud-check text-emerald-400"></i>
+              <span id="autoSaveText">已自動暫存</span>
+            </span>
+          </h1>
+          <p class="text-xs text-slate-400">10把一局・自動判定獨贏 / 大頭小頭 / 獨輸</p>
+        </div>
+      </div>
+
+      <!-- 右側功能按鈕 -->
+      <div class="flex items-center gap-2">
+        <button onclick="openSettlementModal()" class="px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs sm:text-sm font-bold transition flex items-center gap-1.5">
+          <i class="fa-solid fa-calculator"></i>
+          <span>即時結算試算</span>
+        </button>
+        <button onclick="openHistoryModal()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs sm:text-sm font-bold transition flex items-center gap-1.5">
+          <i class="fa-solid fa-clock-rotate-left"></i>
+          <span class="hidden sm:inline">歷史紀錄</span>
+          <span id="historyCountBadge" class="bg-slate-700 text-slate-300 text-xs px-1.5 py-0.2 rounded-full">0</span>
+        </button>
+        <button onclick="confirmResetSession()" title="清空本局把數" class="p-2 sm:px-3 sm:py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs sm:text-sm font-bold transition flex items-center gap-1.5">
+          <i class="fa-solid fa-rotate-right"></i>
+          <span class="hidden sm:inline">新的一局</span>
+        </button>
+        <button onclick="confirmHardResetAll()" title="清除所有本地暫存並重置全部資料" class="p-2 sm:px-3 sm:py-2 rounded-xl bg-slate-800/90 hover:bg-rose-950/60 text-slate-400 hover:text-rose-300 border border-slate-700 hover:border-rose-500/40 text-xs sm:text-sm font-bold transition flex items-center gap-1.5">
+          <i class="fa-solid fa-trash-can"></i>
+          <span class="hidden md:inline">清除暫存</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 全域提示訊息 Toast -->
+  <div id="toastBox" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 translate-y-2">
+    <div id="toastContent" class="px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-600 text-white text-sm font-bold shadow-2xl flex items-center gap-2">
+      <i class="fa-solid fa-circle-check text-emerald-400"></i>
+      <span id="toastText">訊息提示</span>
+    </div>
+  </div>
+
+  <main class="max-w-5xl mx-auto px-4 pt-5 space-y-6">
+
+    <!-- 區塊 1：玩家設定與彩池基數設定 -->
+    <section class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-800/80">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-users text-emerald-400"></i>
+          <h2 class="font-bold text-slate-200 text-sm sm:text-base">玩家名稱設定（點擊可直接修改）</h2>
+        </div>
+
+        <!-- 總彩池基數設定 -->
+        <div class="flex items-center gap-2 bg-slate-950/80 px-3 py-1.5 rounded-xl border border-slate-800">
+          <label for="poolBaseInput" class="text-xs text-slate-400 font-medium whitespace-nowrap">
+            <i class="fa-solid fa-coins text-amber-400 mr-1"></i>每局基數 (100%額度)：
+          </label>
+          <input
+            id="poolBaseInput"
+            type="number"
+            min="1"
+            step="10"
+            value="100"
+            onchange="updatePoolBase(this.value)"
+            class="w-20 bg-slate-800 text-amber-300 font-mono font-bold text-sm text-center rounded-lg px-2 py-1 border border-slate-700 focus:outline-none focus:border-amber-400"
+          />
+          <span class="text-xs text-slate-500">元</span>
+        </div>
+      </div>
+
+      <!-- 四位玩家名稱與目前總分卡片 -->
+      <div id="playerCardsGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <!-- 由 JS 動態渲染 -->
+      </div>
+    </section>
+
+    <!-- 區塊 2：本把計分輸入區（或 10 把完成提示） -->
+    <section id="roundEntrySection" class="bg-gradient-to-b from-felt-900 to-slate-900 border border-emerald-800/50 rounded-2xl p-4 sm:p-6 shadow-2xl">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div class="flex items-center gap-2.5">
+          <span id="currentRoundBadge" class="px-3 py-1 rounded-lg bg-emerald-500 text-slate-950 font-black text-sm shadow">
+            第 1 / 10 把
+          </span>
+          <h2 class="font-bold text-white text-base sm:text-lg">輸入本把輸家扣分</h2>
+        </div>
+        <span class="text-xs text-emerald-300/90 bg-emerald-950/80 px-3 py-1 rounded-full border border-emerald-700/40">
+          <i class="fa-solid fa-lightbulb text-amber-400 mr-1"></i>輸入 3 位輸家扣分，<b>留空者</b>自動成為贏家
+        </span>
+      </div>
+
+      <!-- 4 位玩家扣分輸入框 -->
+      <div id="roundInputsGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-4">
+        <!-- 由 JS 動態渲染 -->
+      </div>
+
+      <!-- 即時判定預覽列與送出按鈕 -->
+      <div class="bg-slate-950/70 border border-slate-800/90 rounded-xl p-3.5 sm:p-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        <div id="roundPreviewStatus" class="flex items-center gap-2.5 text-sm">
+          <div class="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-slate-400 shrink-0">
+            <i class="fa-solid fa-wand-magic-sparkles"></i>
+          </div>
+          <div class="text-slate-300">
+            請輸入 <span class="text-rose-400 font-bold">3 位輸家</span> 的失分（正數或負數皆可）
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" onclick="clearRoundInputs()" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-bold transition">
+            清空
+          </button>
+          <button id="submitRoundBtn" type="button" onclick="submitRound()" disabled
+            class="flex-1 sm:flex-initial px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-slate-950 font-black text-sm sm:text-base shadow-lg shadow-emerald-950/50 transition flex items-center justify-center gap-2">
+            <i class="fa-solid fa-check"></i>
+            <span id="submitRoundBtnText">確認記錄第 1 把</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 當 10 把全部打完時顯示的完成橫幅 -->
+    <section id="sessionCompleteBanner" class="hidden bg-gradient-to-r from-amber-500/20 via-emerald-500/20 to-amber-500/20 border-2 border-amber-400/60 rounded-2xl p-5 sm:p-6 text-center shadow-2xl">
+      <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-amber-400 text-slate-950 text-2xl font-black mb-3 shadow-lg">
+        <i class="fa-solid fa-trophy"></i>
+      </div>
+      <h2 class="text-xl sm:text-2xl font-black text-white mb-1">本局 10 把已全部完成！</h2>
+      <p class="text-sm text-slate-300 mb-4">系統已依據累積總分完成局勢判定與輸贏金額計算</p>
+      <div class="flex flex-wrap items-center justify-center gap-3">
+        <button onclick="openSettlementModal()" class="px-6 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-base shadow-lg transition flex items-center gap-2">
+          <i class="fa-solid fa-award"></i>
+          查看本局最終結算報告
+        </button>
+        <button onclick="startNextSession()" class="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm sm:text-base transition flex items-center gap-2">
+          <i class="fa-solid fa-forward"></i>
+          儲存並開啟下一局
+        </button>
+      </div>
+    </section>
+
+    <!-- 區塊 3：10 把計分明細表 -->
+    <section class="bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+      <div class="px-4 sm:px-6 py-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-table-list text-emerald-400"></i>
+          <h2 class="font-bold text-white text-base sm:text-lg">本局每把計分明細</h2>
+          <span id="roundProgressText" class="text-xs font-mono text-slate-400 bg-slate-800 px-2.5 py-0.5 rounded-full">
+            已完成 0 / 10 把
+          </span>
+        </div>
+        <button id="undoLastBtn" onclick="deleteLastRound()" class="hidden text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 border border-slate-700 transition flex items-center gap-1.5">
+          <i class="fa-solid fa-delete-left"></i>
+          撤銷上一把
+        </button>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-center border-collapse">
+          <thead>
+            <tr id="scoreTableHeader" class="bg-slate-950/80 text-slate-300 text-xs sm:text-sm border-b border-slate-800">
+              <!-- 由 JS 動態渲染 -->
+            </tr>
+          </thead>
+          <tbody id="scoreTableBody" class="divide-y divide-slate-800/70 text-sm sm:text-base font-mono">
+            <!-- 由 JS 動態渲染 -->
+          </tbody>
+          <tfoot id="scoreTableFooter" class="bg-slate-950 border-t-2 border-slate-700 font-mono font-black text-base sm:text-lg">
+            <!-- 由 JS 動態渲染 -->
+          </tfoot>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 彈窗 1：最終結算報告 Modal -->
+  <div id="settlementModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/85 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-2xl w-full shadow-2xl overflow-hidden my-auto animate-fade-in">
+      <!-- Modal Header -->
+      <div class="bg-gradient-to-r from-felt-900 via-slate-900 to-felt-900 px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-amber-400/20 border border-amber-400/40 text-amber-300 flex items-center justify-center">
+            <i class="fa-solid fa-crown"></i>
+          </div>
+          <div>
+            <h3 id="modalTitle" class="font-black text-white text-lg">第 1 局 結算報告</h3>
+            <p id="modalSubtitle" class="text-xs text-slate-400">目前進度：0 / 10 把</p>
+          </div>
+        </div>
+        <button onclick="closeSettlementModal()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center transition">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <!-- Modal Body -->
+      <div id="settlementModalBody" class="p-5 sm:p-6 space-y-5">
+        <!-- 由 JS 動態生成結算內容 -->
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="px-5 py-4 bg-slate-950/90 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
+        <button onclick="copySettlementText()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-bold transition flex items-center gap-2">
+          <i class="fa-regular fa-copy"></i>
+          複製文字戰報
+        </button>
+        <div class="flex items-center gap-2">
+          <button onclick="closeSettlementModal()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-bold transition">
+            關閉
+          </button>
+          <button id="modalNextSessionBtn" onclick="startNextSession()" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-black transition flex items-center gap-1.5">
+            <i class="fa-solid fa-forward"></i>
+            紀錄並開始下一局
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 彈窗 2：歷史紀錄 Modal -->
+  <div id="historyModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/85 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-2xl w-full shadow-2xl overflow-hidden my-auto">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-clock-rotate-left text-emerald-400"></i>
+          <h3 class="font-black text-white text-lg">歷史戰績紀錄</h3>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="clearAllHistory()" class="text-xs px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-bold transition">
+            清除全部紀錄
+          </button>
+          <button onclick="closeHistoryModal()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center transition">
+            <i class="fa-solid fa-xmark text-lg"></i>
+          </button>
+        </div>
+      </div>
+      <div id="historyModalBody" class="p-5 max-h-[70vh] overflow-y-auto space-y-3">
+        <!-- 由 JS 動態生成 -->
+      </div>
+    </div>
+  </div>
+
+  <!-- 彈窗 3：確認對話框 (取代原生 confirm) -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/85 backdrop-blur-sm p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0">
+          <i class="fa-solid fa-triangle-exclamation"></i>
+        </div>
+        <div>
+          <h4 id="confirmTitle" class="font-bold text-white text-base">確認操作</h4>
+          <p id="confirmMessage" class="text-xs text-slate-400 mt-0.5">確定要執行此動作嗎？</p>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeConfirmModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-bold">
+          取消
+        </button>
+        <button id="confirmActionBtn" class="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-sm font-bold">
+          確定執行
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 應用程式狀態與資料結構 (State Management)
+     * ============================================================================
+     */
+    const STORAGE_KEY = 'big_two_scorekeeper_v1';
+    const MAX_ROUNDS = 10;
+
+    let appState = {
+      sessionNumber: 1,
+      poolBase: 100, // 預設基數 100（80% 即 80，66% 即 66）
+      players: ['玩家 A', '玩家 B', '玩家 C', '玩家 D'],
+      // rounds 陣列：每筆為長度 4 的數字陣列，例如 [-6, -3, 10, -1]
+      rounds: [],
+      // 正在編輯的把數索引（null 代表新增模式）
+      editingRoundIndex: null,
+      // 歷史紀錄陣列
+      history: []
+    };
+
+    // 暫存當前輸入框的原始字串
+    let currentInputs = ['', '', '', ''];
+
+    /**
+     * 初始化載入
+     */
+    function initApp() {
+      let hasRestored = false;
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && Array.isArray(parsed.players) && parsed.players.length === 4) {
+            appState = {
+              ...appState,
+              ...parsed,
+              editingRoundIndex: null
+            };
+            hasRestored = (appState.rounds.length > 0 || appState.history.length > 0 || appState.sessionNumber > 1);
+          }
+        }
+      } catch (e) {
+        console.error('讀取本地存檔失敗:', e);
+      }
+
+      document.getElementById('poolBaseInput').value = appState.poolBase;
+      renderAll();
+
+      if (hasRestored) {
+        showToast(`已自動還原第 ${appState.sessionNumber} 局暫存進度（已完成 ${appState.rounds.length} 把）`);
+      }
+    }
+
+    /**
+     * 儲存狀態至 localStorage 並觸發頂部暫存徽章微動畫
+     */
+    let autoSaveAnimTimer = null;
+    function saveState() {
+      try {
+        const toSave = {
+          sessionNumber: appState.sessionNumber,
+          poolBase: appState.poolBase,
+          players: appState.players,
+          rounds: appState.rounds,
+          history: appState.history,
+          updatedAt: Date.now()
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
+        triggerAutoSaveIndicator();
+      } catch (e) {
+        console.error('儲存資料失敗:', e);
+        showToast('瀏覽器暫存空間寫入失敗，請檢查隱私設定', 'error');
+      }
+    }
+
+    function triggerAutoSaveIndicator() {
+      const badge = document.getElementById('autoSaveBadge');
+      const text = document.getElementById('autoSaveText');
+      if (!badge || !text) return;
+
+      badge.classList.remove('bg-slate-800/90', 'border-slate-700');
+      badge.classList.add('bg-emerald-500/20', 'border-emerald-400/60', 'scale-105');
+      text.textContent = '已即時存檔';
+
+      clearTimeout(autoSaveAnimTimer);
+      autoSaveAnimTimer = setTimeout(() => {
+        badge.classList.remove('bg-emerald-500/20', 'border-emerald-400/60', 'scale-105');
+        badge.classList.add('bg-slate-800/90', 'border-slate-700');
+        text.textContent = '已自動暫存';
+      }, 1200);
+    }
+
+    /**
+     * ============================================================================
+     * 核心演算法：分數累計、三種結果分類與勝負百分比計算
+     * ============================================================================
+     */
+
+    /**
+     * 計算目前四位玩家的累積總分
+     */
+    function getCumulativeScores() {
+      const totals = [0, 0, 0, 0];
+      appState.rounds.forEach(round => {
+        for (let i = 0; i < 4; i++) {
+          totals[i] += round[i];
+        }
+      });
+      return totals;
+    }
+
+    /**
+     * 計算最終結算數據（依據使用者定義的三種結果與比例公式）
+     * 範例：A -40、B -10、C +33、D +17（總正分 +50、總負分 -50）
+     * 結果分類：
+     *   1. 僅 1 人 > 0，其餘 3 人 < 0 => "獨贏"
+     *   2. 2 人 > 0，2 人 < 0 => "兩贏兩輸（大頭 / 小頭）"（輸多者為「大頭」、輸少者為「小頭」）
+     *   3. 3 人 > 0，僅 1 人 < 0 => "獨輸"
+     */
+    function calculateSettlement() {
+      const totals = getCumulativeScores();
+      const poolBase = Number(appState.poolBase) || 100;
+
+      const winners = [];
+      const losers = [];
+      const neutrals = [];
+
+      totals.forEach((score, idx) => {
+        if (score > 0) {
+          winners.push({ index: idx, name: appState.players[idx], score });
+        } else if (score < 0) {
+          losers.push({ index: idx, name: appState.players[idx], score });
+        } else {
+          neutrals.push({ index: idx, name: appState.players[idx], score: 0 });
+        }
+      });
+
+      const totalPositive = winners.reduce((acc, w) => acc + w.score, 0);
+      const totalNegativeAbs = losers.reduce((acc, l) => acc + Math.abs(l.score), 0);
+
+      // 判斷局勢類型
+      let outcomeType = '尚未分出勝負';
+      let outcomeTag = '進行中';
+      let outcomeColor = 'slate';
+      let outcomeDescription = '目前所有玩家皆為 0 分';
+
+      if (winners.length === 1 && losers.length === 3) {
+        outcomeType = '獨贏';
+        outcomeTag = '1 贏 3 輸';
+        outcomeColor = 'amber';
+        outcomeDescription = `恭喜【${winners[0].name}】一人通殺全場，獨贏所有分數！`;
+      } else if (winners.length === 2 && losers.length === 2) {
+        outcomeType = '大頭・小頭';
+        outcomeTag = '2 贏 2 輸';
+        outcomeColor = 'emerald';
+        const sortedLosers = [...losers].sort((a, b) => a.score - b.score); // 負越多排越前面
+        if (sortedLosers[0].score === sortedLosers[1].score) {
+          outcomeDescription = `兩贏兩輸！兩位輸家同分並列「平頭」`;
+        } else {
+          outcomeDescription = `兩贏兩輸！【${sortedLosers[0].name}】為「大頭」，【${sortedLosers[1].name}】為「小頭」`;
+        }
+      } else if (winners.length === 3 && losers.length === 1) {
+        outcomeType = '獨輸';
+        outcomeTag = '3 贏 1 輸';
+        outcomeColor = 'rose';
+        outcomeDescription = `【${losers[0].name}】一人包辦所有失分，成為本局「獨輸」！`;
+      } else if (winners.length > 0 || losers.length > 0) {
+        // 處理中間有人剛好 0 分的特殊狀況
+        outcomeType = `${winners.length} 贏 ${losers.length} 輸`;
+        outcomeTag = neutrals.length > 0 ? `${neutrals.length} 人平手` : '特殊局勢';
+        outcomeColor = 'sky';
+        outcomeDescription = `共有 ${winners.length} 位贏家、${losers.length} 位輸家` + (neutrals.length ? `（${neutrals.map(n => n.name).join('、')} 0分保本）` : '');
+      }
+
+      // 找出大頭與小頭的 index（當輸家有 2 人時）
+      let bigHeadIndex = null;
+      let smallHeadIndex = null;
+      let isTieHead = false;
+      if (losers.length === 2) {
+        const sortedLosers = [...losers].sort((a, b) => a.score - b.score);
+        if (sortedLosers[0].score === sortedLosers[1].score) {
+          isTieHead = true;
+        } else {
+          bigHeadIndex = sortedLosers[0].index;
+          smallHeadIndex = sortedLosers[1].index;
+        }
+      }
+
+      // 為每位玩家計算百分比、頭銜與結算金額
+      const playerResults = totals.map((score, idx) => {
+        let percentage = 0;
+        let amount = 0;
+        let roleBadge = '保本 (0分)';
+        let status = 'neutral'; // 'win' | 'lose' | 'neutral'
+
+        if (score > 0 && totalPositive > 0) {
+          status = 'win';
+          percentage = (score / totalPositive) * 100;
+          amount = (score / totalPositive) * poolBase;
+          roleBadge = winners.length === 1 ? '👑 獨贏王' : '贏家';
+        } else if (score < 0 && totalNegativeAbs > 0) {
+          status = 'lose';
+          percentage = (Math.abs(score) / totalNegativeAbs) * 100;
+          amount = (Math.abs(score) / totalNegativeAbs) * poolBase;
+
+          if (losers.length === 1) {
+            roleBadge = '💀 獨輸';
+          } else if (losers.length === 2) {
+            if (isTieHead) {
+              roleBadge = '平頭';
+            } else if (idx === bigHeadIndex) {
+              roleBadge = '🔴 大頭';
+            } else if (idx === smallHeadIndex) {
+              roleBadge = '🟠 小頭';
+            }
+          } else {
+            roleBadge = '輸家';
+          }
+        }
+
+        return {
+          index: idx,
+          name: appState.players[idx],
+          score,
+          status,
+          roleBadge,
+          percentage: (Math.round(percentage * 10) / 10).toFixed(1),
+          amount: Number((Math.round(amount * 10) / 10).toFixed(1))
+        };
+      });
+
+      return {
+        outcomeType,
+        outcomeTag,
+        outcomeColor,
+        outcomeDescription,
+        totalPositive,
+        poolBase,
+        playerResults
+      };
+    }
+
+    /**
+     * ============================================================================
+     * 畫面渲染函式 (UI Rendering)
+     * ============================================================================
+     */
+    function renderAll() {
+      document.getElementById('sessionBadge').textContent = `第 ${appState.sessionNumber} 局`;
+      document.getElementById('historyCountBadge').textContent = appState.history.length;
+
+      renderPlayerCards();
+      renderRoundEntryArea();
+      renderScoreTable();
+      validateAndPreviewInputs();
+    }
+
+    /**
+     * 渲染上方 4 位玩家卡片（可改名 + 顯示即時總分）
+     */
+    function renderPlayerCards() {
+      const container = document.getElementById('playerCardsGrid');
+      const totals = getCumulativeScores();
+      const suits = ['♠', '♥', '♦', '♣'];
+      const suitColors = ['text-slate-300', 'text-rose-400', 'text-amber-400', 'text-emerald-400'];
+
+      container.innerHTML = appState.players.map((name, idx) => {
+        const total = totals[idx];
+        const scoreColor = total > 0 ? 'text-emerald-400' : (total < 0 ? 'text-rose-400' : 'text-slate-400');
+        const scoreText = total > 0 ? `+${total}` : `${total}`;
+        const borderClass = total > 0
+          ? 'border-emerald-500/40 bg-emerald-950/20'
+          : (total < 0 ? 'border-rose-500/30 bg-rose-950/15' : 'border-slate-800 bg-slate-950/60');
+
+        return `
+          <div class="rounded-xl border ${borderClass} p-3 transition flex flex-col justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <span class="text-base font-bold ${suitColors[idx]} select-none">${suits[idx]}</span>
+              <input
+                type="text"
+                maxlength="12"
+                value="${escapeHtml(name)}"
+                onchange="updatePlayerName(${idx}, this.value)"
+                aria-label="玩家 ${idx + 1} 名稱"
+                class="w-full bg-transparent hover:bg-slate-800/70 focus:bg-slate-800 text-white font-bold text-sm sm:text-base px-1.5 py-0.5 rounded-lg border border-transparent focus:border-emerald-500 focus:outline-none transition"
+              />
+              <i class="fa-solid fa-pen text-[10px] text-slate-500 shrink-0"></i>
+            </div>
+            <div class="flex items-baseline justify-between pt-1 border-t border-slate-800/70">
+              <span class="text-xs text-slate-400">累積總分</span>
+              <span class="font-mono font-black text-lg sm:text-xl ${scoreColor}">${scoreText}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /**
+     * 渲染本把輸入區（支援新增第 N 把，或編輯已記錄的某把）
+     */
+    function renderRoundEntryArea() {
+      const entrySection = document.getElementById('roundEntrySection');
+      const completeBanner = document.getElementById('sessionCompleteBanner');
+      const isEditing = appState.editingRoundIndex !== null;
+      const isFinished = appState.rounds.length >= MAX_ROUNDS && !isEditing;
+
+      if (isFinished) {
+        entrySection.classList.add('hidden');
+        completeBanner.classList.remove('hidden');
+        return;
+      } else {
+        entrySection.classList.remove('hidden');
+        completeBanner.classList.add('hidden');
+      }
+
+      const targetRoundNum = isEditing ? appState.editingRoundIndex + 1 : appState.rounds.length + 1;
+      const badge = document.getElementById('currentRoundBadge');
+      const submitText = document.getElementById('submitRoundBtnText');
+
+      if (isEditing) {
+        badge.textContent = `修改第 ${targetRoundNum} 把`;
+        badge.className = 'px-3 py-1 rounded-lg bg-amber-400 text-slate-950 font-black text-sm shadow';
+        submitText.textContent = `儲存第 ${targetRoundNum} 把修改`;
+      } else {
+        badge.textContent = `第 ${targetRoundNum} / ${MAX_ROUNDS} 把`;
+        badge.className = 'px-3 py-1 rounded-lg bg-emerald-500 text-slate-950 font-black text-sm shadow';
+        submitText.textContent = `確認記錄第 ${targetRoundNum} 把`;
+      }
+
+      const inputsGrid = document.getElementById('roundInputsGrid');
+      inputsGrid.innerHTML = appState.players.map((name, idx) => {
+        const val = currentInputs[idx];
+        return `
+          <div id="inputCard_${idx}" class="rounded-xl bg-slate-950/80 border-2 border-slate-800 p-3 transition-all">
+            <div class="flex items-center justify-between mb-2">
+              <span class="font-bold text-sm text-slate-200 truncate pr-1">${escapeHtml(name)}</span>
+              <span id="roleTag_${idx}" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">
+                待輸入
+              </span>
+            </div>
+            <div class="relative flex items-center">
+              <span id="prefixSign_${idx}" class="absolute left-3 font-mono font-black text-base text-slate-500 select-none">-</span>
+              <input
+                id="roundInput_${idx}"
+                type="number"
+                inputmode="numeric"
+                placeholder="贏家留空"
+                value="${escapeHtml(val)}"
+                oninput="handleScoreInput(${idx}, this.value)"
+                onkeydown="handleInputKeydown(event, ${idx})"
+                class="w-full bg-slate-900 text-white placeholder-slate-600 font-mono font-black text-xl text-center rounded-xl py-2.5 pl-7 pr-3 border border-slate-700 focus:outline-none focus:border-emerald-400 transition"
+              />
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /**
+     * 處理輸入框數值變動與即時預覽驗證
+     */
+    function handleScoreInput(idx, rawVal) {
+      currentInputs[idx] = rawVal;
+      validateAndPreviewInputs();
+    }
+
+    function handleInputKeydown(event, idx) {
+      if (event.key === 'Enter') {
+        const btn = document.getElementById('submitRoundBtn');
+        if (!btn.disabled) {
+          submitRound();
+        } else {
+          // 跳到下一個輸入框
+          const nextIdx = (idx + 1) % 4;
+          const nextEl = document.getElementById(`roundInput_${nextIdx}`);
+          if (nextEl) nextEl.focus();
+        }
+      }
+    }
+
+    /**
+     * 驗證 4 個輸入框並即時計算贏家加分
+     */
+    function validateAndPreviewInputs() {
+      if (appState.rounds.length >= MAX_ROUNDS && appState.editingRoundIndex === null) return;
+
+      const parsedLosses = []; // 儲存 { idx, lossPoints }
+      const emptyIndices = [];
+      let hasInvalidNumber = false;
+
+      for (let i = 0; i < 4; i++) {
+        const raw = String(currentInputs[i]).trim();
+        if (raw === '' || raw === '0' || raw === '-0') {
+          emptyIndices.push(i);
+        } else {
+          const num = Number(raw);
+          if (isNaN(num) || !Number.isFinite(num)) {
+            hasInvalidNumber = true;
+          } else {
+            const absLoss = Math.abs(Math.round(num));
+            if (absLoss === 0) {
+              emptyIndices.push(i);
+            } else {
+              parsedLosses.push({ idx: i, loss: absLoss });
+            }
+          }
+        }
+      }
+
+      const previewBox = document.getElementById('roundPreviewStatus');
+      const submitBtn = document.getElementById('submitRoundBtn');
+
+      // 更新四張輸入卡的視覺狀態
+      for (let i = 0; i < 4; i++) {
+        const card = document.getElementById(`inputCard_${i}`);
+        const tag = document.getElementById(`roleTag_${i}`);
+        const sign = document.getElementById(`prefixSign_${i}`);
+        if (!card || !tag || !sign) continue;
+
+        const lossObj = parsedLosses.find(p => p.idx === i);
+        if (lossObj) {
+          card.className = 'rounded-xl bg-rose-950/20 border-2 border-rose-500/50 p-3 transition-all';
+          tag.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300';
+          tag.textContent = `輸家 -${lossObj.loss}`;
+          sign.className = 'absolute left-3 font-mono font-black text-base text-rose-400 select-none';
+          sign.textContent = '-';
+        } else if (parsedLosses.length === 3 && emptyIndices.length === 1 && emptyIndices[0] === i) {
+          const totalWin = parsedLosses.reduce((sum, item) => sum + item.loss, 0);
+          card.className = 'rounded-xl bg-emerald-950/30 border-2 border-emerald-400 p-3 shadow-lg shadow-emerald-950/40 transition-all';
+          tag.className = 'text-[11px] font-black px-2 py-0.5 rounded-full bg-emerald-400 text-slate-950';
+          tag.textContent = `👑 贏家 +${totalWin}`;
+          sign.className = 'absolute left-3 font-mono font-black text-base text-emerald-400 select-none';
+          sign.textContent = '+';
+        } else {
+          card.className = 'rounded-xl bg-slate-950/80 border-2 border-slate-800 p-3 transition-all';
+          tag.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400';
+          tag.textContent = '留空=贏家';
+          sign.className = 'absolute left-3 font-mono font-black text-base text-slate-600 select-none';
+          sign.textContent = '-';
+        }
+      }
+
+      if (hasInvalidNumber) {
+        submitBtn.disabled = true;
+        previewBox.innerHTML = `
+          <div class="w-8 h-8 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0">
+            <i class="fa-solid fa-circle-exclamation"></i>
+          </div>
+          <div class="text-rose-300 font-medium">請輸入有效的數字（整數）</div>
+        `;
+        return;
+      }
+
+      if (parsedLosses.length === 3 && emptyIndices.length === 1) {
+        const winnerIdx = emptyIndices[0];
+        const totalWin = parsedLosses.reduce((sum, item) => sum + item.loss, 0);
+        submitBtn.disabled = false;
+        previewBox.innerHTML = `
+          <div class="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+            <i class="fa-solid fa-crown"></i>
+          </div>
+          <div class="text-slate-200">
+            本把贏家：<span class="text-emerald-400 font-black text-base">${escapeHtml(appState.players[winnerIdx])}</span>
+            自動獲得 <span class="font-mono font-black text-emerald-400 text-base">+${totalWin}</span> 分（總和 = 0）
+          </div>
+        `;
+      } else if (parsedLosses.length === 4) {
+        submitBtn.disabled = true;
+        previewBox.innerHTML = `
+          <div class="w-8 h-8 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+            <i class="fa-solid fa-triangle-exclamation"></i>
+          </div>
+          <div class="text-amber-300">
+            目前 4 位都填了扣分！請將<b>贏家</b>那一格清空（每把只能有 3 位輸家）
+          </div>
+        `;
+      } else {
+        submitBtn.disabled = true;
+        const needMore = 3 - parsedLosses.length;
+        previewBox.innerHTML = `
+          <div class="w-8 h-8 rounded-full bg-slate-800 text-slate-400 flex items-center justify-center shrink-0">
+            <i class="fa-solid fa-keyboard"></i>
+          </div>
+          <div class="text-slate-300">
+            已輸入 <span class="font-bold text-rose-400">${parsedLosses.length}</span> 位輸家，還需輸入 <span class="font-bold text-white">${needMore}</span> 位輸家的扣分
+          </div>
+        `;
+      }
+    }
+
+    /**
+     * 送出並記錄本把分數
+     */
+    function submitRound() {
+      const roundScores = [0, 0, 0, 0];
+      let winnerIdx = -1;
+      let totalWin = 0;
+      let loserCount = 0;
+
+      for (let i = 0; i < 4; i++) {
+        const raw = String(currentInputs[i]).trim();
+        const num = raw === '' ? 0 : Math.abs(Math.round(Number(raw)));
+        if (num > 0) {
+          roundScores[i] = -num;
+          totalWin += num;
+          loserCount++;
+        } else {
+          winnerIdx = i;
+        }
+      }
+
+      if (loserCount !== 3 || winnerIdx === -1) {
+        showToast('請確認剛好輸入 3 位輸家的扣分！', 'error');
+        return;
+      }
+
+      roundScores[winnerIdx] = totalWin;
+
+      if (appState.editingRoundIndex !== null) {
+        const editedNum = appState.editingRoundIndex + 1;
+        appState.rounds[appState.editingRoundIndex] = roundScores;
+        appState.editingRoundIndex = null;
+        showToast(`已更新第 ${editedNum} 把分數！`);
+      } else {
+        appState.rounds.push(roundScores);
+        showToast(`已記錄第 ${appState.rounds.length} 把（${appState.players[winnerIdx]} +${totalWin}）`);
+      }
+
+      currentInputs = ['', '', '', ''];
+      saveState();
+      renderAll();
+
+      // 若剛好打完第 10 把，自動跳出最終結算報告
+      if (appState.rounds.length === MAX_ROUNDS) {
+        setTimeout(() => {
+          openSettlementModal();
+        }, 350);
+      } else {
+        // 自動聚焦第一個輸入框方便連續輸入
+        const firstInput = document.getElementById('roundInput_0');
+        if (firstInput) firstInput.focus();
+      }
+    }
+
+    function clearRoundInputs() {
+      currentInputs = ['', '', '', ''];
+      if (appState.editingRoundIndex !== null) {
+        appState.editingRoundIndex = null;
+        renderRoundEntryArea();
+      } else {
+        for (let i = 0; i < 4; i++) {
+          const el = document.getElementById(`roundInput_${i}`);
+          if (el) el.value = '';
+        }
+      }
+      validateAndPreviewInputs();
+    }
+
+    /**
+     * 渲染 10 把計分明細表格
+     */
+    function renderScoreTable() {
+      const header = document.getElementById('scoreTableHeader');
+      const body = document.getElementById('scoreTableBody');
+      const footer = document.getElementById('scoreTableFooter');
+      const progressText = document.getElementById('roundProgressText');
+      const undoBtn = document.getElementById('undoLastBtn');
+
+      progressText.textContent = `已完成 ${appState.rounds.length} / ${MAX_ROUNDS} 把`;
+      if (appState.rounds.length > 0) {
+        undoBtn.classList.remove('hidden');
+      } else {
+        undoBtn.classList.add('hidden');
+      }
+
+      // 表頭
+      header.innerHTML = `
+        <th class="py-3 px-2 sm:px-4 text-left font-bold text-slate-400 w-20">把數</th>
+        ${appState.players.map(p => `<th class="py-3 px-2 sm:px-4 font-bold text-slate-200 truncate max-w-[90px]">${escapeHtml(p)}</th>`).join('')}
+        <th class="py-3 px-2 sm:px-3 text-right font-bold text-slate-400 w-16">操作</th>
+      `;
+
+      // 10 列把數（已記錄顯示分數，未記錄顯示空白列）
+      let rowsHtml = '';
+      for (let r = 0; r < MAX_ROUNDS; r++) {
+        const roundData = appState.rounds[r];
+        const isBeingEdited = appState.editingRoundIndex === r;
+
+        if (roundData) {
+          rowsHtml += `
+            <tr class="${isBeingEdited ? 'bg-amber-500/15' : 'hover:bg-slate-800/40'} transition">
+              <td class="py-2.5 px-2 sm:px-4 text-left text-xs sm:text-sm font-sans font-bold text-slate-400">
+                第 ${r + 1} 把
+              </td>
+              ${roundData.map(val => {
+                if (val > 0) {
+                  return `<td class="py-2.5 px-2 sm:px-4 text-emerald-400 font-black">+${val}</td>`;
+                } else {
+                  return `<td class="py-2.5 px-2 sm:px-4 text-rose-400/90">${val}</td>`;
+                }
+              }).join('')}
+              <td class="py-2.5 px-2 sm:px-3 text-right">
+                <button onclick="editRound(${r})" title="修改此把" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-amber-500/20 text-slate-400 hover:text-amber-300 text-xs font-sans transition">
+                  <i class="fa-solid fa-pen-to-square"></i>
+                </button>
+              </td>
+            </tr>
+          `;
+        } else {
+          rowsHtml += `
+            <tr class="text-slate-600/50">
+              <td class="py-2 px-2 sm:px-4 text-left text-xs font-sans">第 ${r + 1} 把</td>
+              <td class="py-2 px-2 sm:px-4">-</td>
+              <td class="py-2 px-2 sm:px-4">-</td>
+              <td class="py-2 px-2 sm:px-4">-</td>
+              <td class="py-2 px-2 sm:px-4">-</td>
+              <td class="py-2 px-2 sm:px-3"></td>
+            </tr>
+          `;
+        }
+      }
+      body.innerHTML = rowsHtml;
+
+      // 表尾：累積總分
+      const totals = getCumulativeScores();
+      footer.innerHTML = `
+        <tr>
+          <td class="py-3.5 px-2 sm:px-4 text-left text-xs sm:text-sm font-sans text-amber-300">累積總分</td>
+          ${totals.map(t => {
+            const cls = t > 0 ? 'text-emerald-400' : (t < 0 ? 'text-rose-400' : 'text-slate-400');
+            const txt = t > 0 ? `+${t}` : `${t}`;
+            return `<td class="py-3.5 px-2 sm:px-4 ${cls}">${txt}</td>`;
+          }).join('')}
+          <td class="py-3.5 px-2 sm:px-3 text-right text-xs font-sans text-slate-500">Σ=0</td>
+        </tr>
+      `;
+    }
+
+    /**
+     * ============================================================================
+     * 玩家編輯、修改把數、結算彈窗與歷史紀錄操作
+     * ============================================================================
+     */
+    function updatePlayerName(idx, newName) {
+      const trimmed = newName.trim();
+      if (trimmed) {
+        appState.players[idx] = trimmed;
+        saveState();
+        renderAll();
+      } else {
+        renderPlayerCards();
+      }
+    }
+
+    function updatePoolBase(val) {
+      const num = Number(val);
+      if (!isNaN(num) && num > 0) {
+        appState.poolBase = num;
+        saveState();
+        showToast(`每局基數已更新為 ${num}`);
+      } else {
+        document.getElementById('poolBaseInput').value = appState.poolBase;
+      }
+    }
+
+    function editRound(roundIdx) {
+      const data = appState.rounds[roundIdx];
+      if (!data) return;
+      appState.editingRoundIndex = roundIdx;
+      // 贏家(正分)留空，輸家(負分)填入絕對值
+      currentInputs = data.map(score => (score < 0 ? String(Math.abs(score)) : ''));
+      renderRoundEntryArea();
+      renderScoreTable();
+      validateAndPreviewInputs();
+      document.getElementById('roundEntrySection').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function deleteLastRound() {
+      if (appState.rounds.length === 0) return;
+      appState.rounds.pop();
+      appState.editingRoundIndex = null;
+      currentInputs = ['', '', '', ''];
+      saveState();
+      renderAll();
+      showToast('已撤銷最後一把紀錄');
+    }
+
+    /**
+     * 開啟結算報告彈窗
+     */
+    function openSettlementModal() {
+      const settlement = calculateSettlement();
+      const modal = document.getElementById('settlementModal');
+      const title = document.getElementById('modalTitle');
+      const subtitle = document.getElementById('modalSubtitle');
+      const body = document.getElementById('settlementModalBody');
+
+      const isComplete = appState.rounds.length >= MAX_ROUNDS;
+      title.textContent = isComplete
+        ? `第 ${appState.sessionNumber} 局 最終結算報告`
+        : `第 ${appState.sessionNumber} 局 即時結算試算`;
+      subtitle.textContent = `已完成 ${appState.rounds.length} / ${MAX_ROUNDS} 把・結算基數：${settlement.poolBase}`;
+
+      // 局勢徽章樣式
+      const badgeStyles = {
+        amber: 'bg-amber-500/20 text-amber-300 border-amber-400/50',
+        emerald: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50',
+        rose: 'bg-rose-500/20 text-rose-300 border-rose-400/50',
+        sky: 'bg-sky-500/20 text-sky-300 border-sky-400/50',
+        slate: 'bg-slate-800 text-slate-300 border-slate-700'
+      };
+      const activeBadgeStyle = badgeStyles[settlement.outcomeColor] || badgeStyles.slate;
+
+      // 依分數由高到低排序顯示排名
+      const rankedPlayers = [...settlement.playerResults].sort((a, b) => b.score - a.score);
+
+      body.innerHTML = `
+        <!-- 局勢結果橫幅 -->
+        <div class="rounded-2xl border ${activeBadgeStyle} p-4 text-center space-y-1.5">
+          <div class="inline-block text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-950/60">
+            ${settlement.outcomeTag}
+          </div>
+          <div class="text-2xl sm:text-3xl font-black tracking-wide">
+            ${settlement.outcomeType}
+          </div>
+          <p class="text-xs sm:text-sm opacity-90">
+            ${settlement.outcomeDescription}
+          </p>
+        </div>
+
+        <!-- 4 位玩家詳細百分比與輸贏金額 -->
+        <div class="space-y-2.5">
+          ${rankedPlayers.map(p => {
+            const isWin = p.status === 'win';
+            const isLose = p.status === 'lose';
+            const rowBorder = isWin
+              ? 'border-emerald-500/40 bg-emerald-950/20'
+              : (isLose ? 'border-rose-500/35 bg-rose-950/15' : 'border-slate-800 bg-slate-950/50');
+            const scoreStr = p.score > 0 ? `+${p.score}` : `${p.score}`;
+            const scoreClr = isWin ? 'text-emerald-400' : (isLose ? 'text-rose-400' : 'text-slate-400');
+            const amountStr = Number(p.amount).toFixed(1);
+            const amountLabel = isWin
+              ? `贏 ${amountStr}`
+              : (isLose ? `輸 ${amountStr}` : '0.0');
+            const amountClr = isWin
+              ? 'bg-emerald-500 text-slate-950'
+              : (isLose ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40' : 'bg-slate-800 text-slate-400');
+
+            return `
+              <div class="rounded-2xl border ${rowBorder} p-3.5 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="font-black text-white text-base sm:text-lg truncate">${escapeHtml(p.name)}</span>
+                    <span class="text-xs font-bold px-2 py-0.5 rounded-md bg-slate-800 text-slate-200">
+                      ${p.roleBadge}
+                    </span>
+                  </div>
+                  <div class="text-xs text-slate-400 mt-1 flex items-center gap-3">
+                    <span>累積分數：<b class="font-mono ${scoreClr}">${scoreStr}</b></span>
+                    <span>勝負佔比：<b class="font-mono text-slate-200">${Number(p.percentage).toFixed(1)}%</b></span>
+                  </div>
+                </div>
+
+                <div class="text-right shrink-0">
+                  <div class="font-mono font-black text-base sm:text-lg px-3.5 py-1.5 rounded-xl ${amountClr}">
+                    ${amountLabel}
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+
+        <!-- 算式說明 -->
+        <div class="text-xs text-slate-400 bg-slate-950/70 rounded-xl p-3 border border-slate-800/80 leading-relaxed">
+          <i class="fa-solid fa-circle-info text-emerald-400 mr-1"></i>
+          <b>計算方式：</b>總正分合計 <span class="font-mono text-slate-200">${settlement.totalPositive}</span> 分。贏家依「個人正分 ÷ 總正分」分配，輸家依「個人負分 ÷ 總負分」分攤，再乘上基數 <span class="font-mono text-amber-300">${settlement.poolBase}</span>。
+        </div>
+      `;
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeSettlementModal() {
+      const modal = document.getElementById('settlementModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    /**
+     * 複製文字戰報到剪貼簿（使用 execCommand 相容 iframe 環境）
+     */
+    function copySettlementText() {
+      const settlement = calculateSettlement();
+      const ranked = [...settlement.playerResults].sort((a, b) => b.score - a.score);
+      const lines = [
+        `♠ 大老二第 ${appState.sessionNumber} 局結算 (${appState.rounds.length}/${MAX_ROUNDS}把)`,
+        `結果類型：【${settlement.outcomeType}】(${settlement.outcomeTag})`,
+        `------------------------`,
+        ...ranked.map(p => {
+          const s = p.score > 0 ? `+${p.score}` : `${p.score}`;
+          const pctStr = Number(p.percentage).toFixed(1);
+          const amtStr = Number(p.amount).toFixed(1);
+          const res = p.status === 'win' ? `贏 ${amtStr}` : (p.status === 'lose' ? `輸 ${amtStr}` : '平手 0.0');
+          return `${p.name} [${p.roleBadge}]：${s}分 (${pctStr}%) → ${res}`;
+        })
+      ];
+      const text = lines.join('\n');
+
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast('已複製戰報文字，可直接貼上分享！');
+      } catch (err) {
+        showToast('複製失敗，請手動選取複製', 'error');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    /**
+     * 儲存本局到歷史紀錄並開啟下一局
+     */
+    function startNextSession() {
+      if (appState.rounds.length > 0) {
+        const settlement = calculateSettlement();
+        appState.history.unshift({
+          sessionNumber: appState.sessionNumber,
+          timestamp: new Date().toLocaleString('zh-TW', { hour12: false }),
+          roundsCount: appState.rounds.length,
+          outcomeType: settlement.outcomeType,
+          poolBase: settlement.poolBase,
+          results: settlement.playerResults
+        });
+      }
+
+      appState.sessionNumber += 1;
+      appState.rounds = [];
+      appState.editingRoundIndex = null;
+      currentInputs = ['', '', '', ''];
+
+      saveState();
+      closeSettlementModal();
+      renderAll();
+      showToast(`已開始第 ${appState.sessionNumber} 局！`);
+    }
+
+    /**
+     * 確認重設本局（不計入歷史）
+     */
+    function confirmResetSession() {
+      if (appState.rounds.length === 0) {
+        showToast('目前本局尚未有任何紀錄');
+        return;
+      }
+      openConfirmModal(
+        '重設本局分數',
+        '確定要清空目前這局的所有把數重新開始嗎？（不會存入歷史紀錄）',
+        () => {
+          appState.rounds = [];
+          appState.editingRoundIndex = null;
+          currentInputs = ['', '', '', ''];
+          saveState();
+          renderAll();
+          showToast('本局已清空重置');
+        }
+      );
+    }
+
+    /**
+     * 歷史紀錄 Modal 操作
+     */
+    function openHistoryModal() {
+      const modal = document.getElementById('historyModal');
+      const body = document.getElementById('historyModalBody');
+
+      if (appState.history.length === 0) {
+        body.innerHTML = `
+          <div class="text-center py-10 text-slate-500">
+            <i class="fa-regular fa-folder-open text-3xl mb-2"></i>
+            <p class="text-sm">尚無已封存的歷史局數紀錄</p>
+          </div>
+        `;
+      } else {
+        body.innerHTML = appState.history.map(item => {
+          const ranked = [...item.results].sort((a, b) => b.score - a.score);
+          return `
+            <div class="rounded-2xl bg-slate-950/80 border border-slate-800 p-4 space-y-2.5">
+              <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+                <div class="flex items-center gap-2">
+                  <span class="font-black text-white">第 ${item.sessionNumber} 局</span>
+                  <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300">
+                    ${item.outcomeType}
+                  </span>
+                </div>
+                <span class="text-xs text-slate-500">${item.timestamp}</span>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                ${ranked.map(p => {
+                  const s = p.score > 0 ? `+${p.score}` : `${p.score}`;
+                  const clr = p.status === 'win' ? 'text-emerald-400' : (p.status === 'lose' ? 'text-rose-400' : 'text-slate-400');
+                  const amtStr = Number(p.amount).toFixed(1);
+                  const pctStr = Number(p.percentage).toFixed(1);
+                  const amt = p.status === 'win' ? `贏 ${amtStr}` : (p.status === 'lose' ? `輸 ${amtStr}` : '0.0');
+                  return `
+                    <div class="bg-slate-900 rounded-xl p-2 border border-slate-800/80">
+                      <div class="font-bold text-slate-200 truncate">${escapeHtml(p.name)}</div>
+                      <div class="text-[11px] text-slate-400">${p.roleBadge} (${pctStr}%)</div>
+                      <div class="font-mono font-bold ${clr} mt-1">${s} (${amt})</div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeHistoryModal() {
+      const modal = document.getElementById('historyModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function clearAllHistory() {
+      if (appState.history.length === 0) return;
+      openConfirmModal(
+        '清除全部歷史紀錄',
+        '確定要刪除所有過去局數的戰績嗎？此動作無法復原。',
+        () => {
+          appState.history = [];
+          appState.sessionNumber = 1;
+          saveState();
+          renderAll();
+          openHistoryModal();
+          showToast('已清除所有歷史紀錄');
+        }
+      );
+    }
+
+    /**
+     * 徹底清除 localStorage 暫存並重置所有資料至初始狀態
+     */
+    function confirmHardResetAll() {
+      openConfirmModal(
+        '清除暫存並重置全部資料',
+        '確定要清除所有本地暫存嗎？這將會刪除目前的牌局進度、歷史戰績，並將玩家名稱與基數恢復為預設值。',
+        () => {
+          try {
+            localStorage.removeItem(STORAGE_KEY);
+          } catch (e) {
+            console.error('清除本地存檔失敗:', e);
+          }
+          appState = {
+            sessionNumber: 1,
+            poolBase: 100,
+            players: ['玩家 A', '玩家 B', '玩家 C', '玩家 D'],
+            rounds: [],
+            editingRoundIndex: null,
+            history: []
+          };
+          currentInputs = ['', '', '', ''];
+          document.getElementById('poolBaseInput').value = appState.poolBase;
+          saveState();
+          renderAll();
+          showToast('已徹底清除暫存並重置為全新狀態');
+        }
+      );
+    }
+
+    /**
+     * 自訂確認彈窗與 Toast 提示工具
+     */
+    let pendingConfirmCallback = null;
+
+    function openConfirmModal(title, message, onConfirm) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      pendingConfirmCallback = onConfirm;
+      const modal = document.getElementById('confirmModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeConfirmModal() {
+      const modal = document.getElementById('confirmModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      pendingConfirmCallback = null;
+    }
+
+    document.getElementById('confirmActionBtn').addEventListener('click', () => {
+      if (typeof pendingConfirmCallback === 'function') {
+        pendingConfirmCallback();
+      }
+      closeConfirmModal();
+    });
+
+    let toastTimer = null;
+    function showToast(msg, type = 'success') {
+      const box = document.getElementById('toastBox');
+      const content = document.getElementById('toastContent');
+      if (!box || !content) return;
+
+      const iconHtml = type === 'error'
+        ? '<i class="fa-solid fa-circle-exclamation text-rose-400"></i>'
+        : '<i class="fa-solid fa-circle-check text-emerald-400"></i>';
+      content.innerHTML = `${iconHtml}<span id="toastText">${escapeHtml(msg)}</span>`;
+
+      box.classList.remove('opacity-0', 'translate-y-2');
+      box.classList.add('opacity-100', 'translate-y-0');
+
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        box.classList.add('opacity-0', 'translate-y-2');
+        box.classList.remove('opacity-100', 'translate-y-0');
+      }, 2600);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // 啟動應用程式
+    window.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>
